@@ -4,12 +4,16 @@ name: QualityClouds
 
 # Controls when the action will run. 
 on:
-  # Triggers the workflow on push or pull request events
-  push:
+  # Triggers the workflow on pull request events. Do not add push: a push to a branch with an
+  # open pull request would start a second scan of the same branch.
   pull_request:
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
+
+# A new run of the same pull request waits until the previous one ends
+concurrency:
+  group: quality-clouds-${{ github.head_ref || github.ref }}
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
