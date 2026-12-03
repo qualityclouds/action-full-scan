@@ -17,6 +17,9 @@ permissions:
   contents: read
   pull-requests: write
 
+concurrency:
+  group: quality-clouds-${{ github.head_ref || github.ref }}
+
 jobs:
   scan:
     runs-on: ubuntu-latest
@@ -32,6 +35,8 @@ jobs:
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
           pr_fails_on_blockers: true
 ```
+
+Run the scan on `pull_request` only. Adding `push` makes a push to a branch with an open pull request start two scans of the same branch at once, and the pull request run, the one that posts the review, can fail. The `concurrency` group queues a new run of the same pull request until the previous one ends, so two scans of one branch never overlap.
 
 The `pull-requests: write` permission is required for `review: true` to post inline PR comments; without it, comments silently fail to post. Once a `permissions` block is set, the permissions it does not list are removed, so keep `contents: read` for `actions/checkout`.
 
