@@ -8,7 +8,7 @@ inputs:
     description: 'You need to provide a valid API key to connect the Quality Clouds ruleset against which your code will be checked'
     required: true
   mode:
-    description: 'local (default) scans the zip file in zip_path. cloud runs a feature branch scan of the branch the action runs on'
+    description: 'local scans the zip file in zip_path. cloud runs a feature branch scan of the branch the action runs on. Default: local for Salesforce, cloud for ServiceNow'
     required: false
   cloud:
     description: 'salesforce (default) or servicenow. Also accepts 2 (Salesforce) or 1 (ServiceNow)'
@@ -17,7 +17,7 @@ inputs:
     description: 'The instance Id. Optional: if empty, the repository URL identifies the instance'
     required: false
   zip_path:
-    description: 'Only used if mode == local. Required. Path to the zip file to scan'
+    description: 'Only used, and required, if mode == local. Path to the zip file to scan (Salesforce metadata or ServiceNow XML files)'
     required: false
   codequality:
     description: 'Has no effect in GitHub: the results are in the job log and, with review, in the pull request review'
@@ -29,16 +29,16 @@ inputs:
     description: 'Tag of the Quality Clouds scanner image. default latest'
     required: false
   review:
-    description: 'Only used if mode == cloud. Boolean. default False. If True, scan will create a pull request review with inline comments with the issues '
+    description: 'Boolean. default False. If True, cloud mode creates a pull request review with inline comments with the issues, and local mode posts (or updates) one summary comment on the pull request. Needs gitHubToken and the pull-requests: write permission'
     required: false
   pr_fails_on_blockers:
-    description: 'Only used if mode == cloud. Boolean. default False. Determine if the PR should be marked as failed when the Quality Gate does not pass.'
+    description: 'Boolean. default False. In both modes, determine if the job should be marked as failed when the scan fails or the Quality Gate does not pass.'
     required: false
   allIssues:
-    description: 'Only used if mode == cloud. Boolean. default False. If True, scan results will show blockers and no blocker issues'
+    description: 'Boolean. default False. If True, scan results, the review and the summary comment show blockers and no blocker issues'
     required: false
   gitHubToken:
-    description: 'Only used if review == True. secrets.GITHUB_TOKEN'
+    description: 'Only used if review == True. secrets.GITHUB_TOKEN. Needs the pull-requests: write permission'
     required: false
 runs:
   using: 'node24'
