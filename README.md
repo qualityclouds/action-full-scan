@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Quality Clouds Scan
-        uses: qualityclouds/action-full-scan@2.3.0
+        uses: qualityclouds/action-full-scan@2.4.0
         with:
           mode: cloud
           token: ${{ secrets.QC_TOKEN }}
@@ -38,7 +38,51 @@ jobs:
 
 Run the scan on `pull_request` only. Adding `push` makes a push to a branch with an open pull request start two scans of the same branch at once, and the pull request run, the one that posts the review, can fail. The `concurrency` group queues a new run of the same pull request until the previous one ends, so two scans of one branch never overlap.
 
-The `pull-requests: write` permission is required for `review: true` to post inline PR comments; without it, comments silently fail to post. Once a `permissions` block is set, the permissions it does not list are removed, so keep `contents: read` for `actions/checkout`.
+The `pull-requests: write` permission is required for `review: true` to post the PR review (`cloud` mode) or the summary comment (`local` mode); without it, nothing is posted and the job log shows a warning. Once a `permissions` block is set, the permissions it does not list are removed, so keep `contents: read` for `actions/checkout`.
+
+## ServiceNow without access to your repository (local mode)
+
+In `local` mode Quality Clouds scans a zip that the workflow builds, so it needs no access to your Git repository. This workflow zips the ServiceNow XML files changed in the pull request:
+
+```yaml
+name: Quality Clouds
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: quality-clouds-${{ github.head_ref || github.ref }}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Zip the changed ServiceNow files
+        run: |
+          git diff --name-only --diff-filter=ACMR "origin/${{ github.base_ref }}...HEAD" -- '*.xml' > changed.txt
+          if [ -s changed.txt ]; then zip -q changes.zip -@ < changed.txt; else echo "No ServiceNow XML files changed"; fi
+      - name: Quality Clouds Scan
+        if: hashFiles('changes.zip') != ''
+        uses: qualityclouds/action-full-scan@2.4.0
+        with:
+          cloud: servicenow
+          mode: local
+          zip_path: changes.zip
+          token: ${{ secrets.QC_TOKEN }}
+          review: true
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          pr_fails_on_blockers: true
+```
+
+With `review: true`, a `local` mode scan posts one Quality Clouds comment on the pull request, with the Quality Gate result, the scan ID and the blocking issues (all issues with `allIssues: true`). A new run updates that comment instead of adding another one. A zip has no line to anchor inline comments to, so `local` mode does not post a review. The same applies to Salesforce.
+
+For ServiceNow, `mode` defaults to `cloud`: workflows written before `local` mode existed keep running a scan of the branch.
 
 ## Authentication
 
@@ -49,14 +93,14 @@ Requires a Quality Clouds license. Existing customers: generate an API key in th
 | Input | Required | What it does |
 |---|---|---|
 | `token` | Yes | API key used to connect your Quality Clouds ruleset. |
-| `mode` | No | `local` (default) scans a given zip file. `cloud` scans the branch the action runs on. |
+| `mode` | No | `local` scans a given zip file. `cloud` scans the branch the action runs on. Defaults to `local` for Salesforce and `cloud` for ServiceNow. |
 | `cloud` | No | Set to `servicenow` for a ServiceNow repo. Defaults to Salesforce. |
 | `url_id` | No | Quality Clouds instance id. If empty, the repository URL identifies the instance. |
-| `zip_path` | In `local` mode | Path to the zip file to scan. Only used in `local` mode. |
-| `review` | No | Set `true` to add inline PR comments. Only used in `cloud` mode. |
-| `allIssues` | No | Set `true` to show blockers and non-blockers. Only used in `cloud` mode. |
-| `gitHubToken` | If `review` is `true` | Token used to post the PR review, usually `${{ secrets.GITHUB_TOKEN }}`. |
-| `pr_fails_on_blockers` | No | Set `true` to fail the check on pull requests when the Quality Gate doesn't pass. Only used in `cloud` mode. Quality Gate thresholds are configured in your Quality Clouds workspace, not in this action. |
+| `zip_path` | In `local` mode | Path to the zip file to scan. Only used in `local` mode, where the job fails without it and no scan is launched. |
+| `review` | No | Set `true` to report the result on the PR: inline comments in `cloud` mode, one summary comment in `local` mode. |
+| `allIssues` | No | Set `true` to show blockers and non-blockers. |
+| `gitHubToken` | If `review` is `true` | Token used to post the PR review or summary comment, usually `${{ secrets.GITHUB_TOKEN }}`. |
+| `pr_fails_on_blockers` | No | Set `true` to fail the check when the scan fails or the Quality Gate doesn't pass, in both modes. When `false`, the result is only reported. Quality Gate thresholds are configured in your Quality Clouds workspace, not in this action. |
 | `version` | No | Tag of the Quality Clouds scanner image. Defaults to `latest`. |
 | `api_url` | No | Quality Clouds API base URL. Only needed if Quality Clouds support gives you one. |
 | `codequality` | No | Has no effect in GitHub: the results are in the job log and, with `review`, in the PR review. |
