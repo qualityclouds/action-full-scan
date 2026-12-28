@@ -26,8 +26,9 @@ async function run() {
        
         let branch = ref.replace("refs/heads/", "")
 
-        // getInput returns "" (not null) when the input is not set
-        if(!mode) mode = "local";
+        // getInput returns "" (not null) when the input is not set. ServiceNow keeps cloud as its default:
+        // its image ignored MODE until QBRT-4268, so ServiceNow workflows without mode ran a cloud scan.
+        if(!mode) mode = useServiceNow ? "cloud" : "local";
 
         let version = core.getInput('version');
         if(!version) {
@@ -56,6 +57,11 @@ async function run() {
         const pr_fails_on_blockers = core.getInput('pr_fails_on_blockers') == null ? "false" : core.getInput('pr_fails_on_blockers');
         const zip_path = core.getInput('zip_path');
         const codequality = core.getInput('codequality') == null ? "false" : core.getInput('codequality');
+
+        if(mode === "local" && !zip_path) {
+            core.setFailed('zip_path is required when mode is local: set it to the zip file to scan, or set mode: cloud');
+            return;
+        }
 
         console.log('starting the scan');
         console.log('github run id :' + currentRunnerID);
