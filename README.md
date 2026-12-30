@@ -84,6 +84,55 @@ With `review: true`, a `local` mode scan posts one Quality Clouds comment on the
 
 For ServiceNow, `mode` defaults to `cloud`: workflows written before `local` mode existed keep running a scan of the branch.
 
+## Governance Policy Violations (Salesforce)
+
+For customers with the Governance Policies add-on, the scan also reports the policy violations of the change. With `review: true` they are in the pull request review (`cloud` mode) or in the summary comment (`local` mode), in a "Policy Violations" section separate from the issues, with the approval status of each one and whether it blocks the Quality Gate. Without the add-on nothing is shown.
+
+To request an approval from the pull request, add this workflow to the default branch of your repository, for example as `.github/workflows/quality-clouds-policy-approval.yml`:
+
+```yaml
+name: Quality Clouds policy approval
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  policy-approval:
+    if: >-
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/policy-approval') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    env:
+      PR_NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - name: Request the approval
+        env:
+          QC_API_KEY: ${{ secrets.QC_TOKEN }}
+          QC_POLICY_COMMENT: ${{ github.event.comment.body }}
+          QC_POLICY_MERGE_REQUEST: ${{ github.event.issue.number }}
+        run: |
+          set -o pipefail
+          docker run --rm -e QC_API_KEY -e QC_POLICY_COMMENT -e QC_POLICY_MERGE_REQUEST -e GITHUB_ACTOR \
+            --entrypoint python3 qualityclouds/pipeline-salesforce:latest /opt/request_policy_approval.py | tee result.txt
+      - name: Reply with the result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file result.txt
+```
+
+Then comment on the pull request with the ids of the section. The section shows the command with the instance filled in, and the justification is mandatory:
+
+```
+/policy-approval instance=1432 ids=101,102 desc="Planned change, agreed with the platform team"
+```
+
+The workflow replies with the result. The request is made as the owner of `QC_TOKEN`, with the GitHub user and the pull request added to the justification, and a Policy Approver decides it in Quality Clouds.
+
 ## Authentication
 
 Requires a Quality Clouds license. Existing customers: generate an API key in the [Admin Portal](https://qualityclouds.com/documentation/qc/admin-portal-overview/administering-api-keys/) and store it as a repository secret. The secret name is up to you: `QC_TOKEN` above is just an example, match it to whatever you name the secret in your repository settings. New to Quality Clouds: [get in touch](https://github.com/qualityclouds/community/discussions) to set up a plan for your team.
